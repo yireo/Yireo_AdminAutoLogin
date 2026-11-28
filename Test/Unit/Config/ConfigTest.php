@@ -35,9 +35,39 @@ class ConfigTest extends TestCase
         $this->assertFalse($this->createConfig(['enabled' => true, 'username' => ['admin']])->isEnabled());
     }
 
+    public function testIsEnabledDoesNotReadDeploymentConfigOutsideDeveloperMode(): void
+    {
+        $deploymentConfig = $this->createMock(DeploymentConfig::class);
+        $deploymentConfig->expects($this->never())->method('get');
+
+        $appState = $this->createMock(State::class);
+        $appState->method('getMode')->willReturn(State::MODE_PRODUCTION);
+
+        $this->assertFalse((new Config($deploymentConfig, $appState))->isEnabled());
+    }
+
     public function testGetUsernameIsTrimmed(): void
     {
         $this->assertSame('admin', $this->createConfig(['username' => " admin\n"])->getUsername());
+    }
+
+    public function testGetUsernameOfOnlyWhitespaceAndNullBytesIsEmpty(): void
+    {
+        $config = $this->createConfig(['enabled' => true, 'username' => "\x00 \t\v\f"]);
+        $this->assertSame('', $config->getUsername());
+        $this->assertFalse($config->isEnabled());
+    }
+
+    public function testGetAllowedIpsWithInvalidTypeFallsBackToDefaults(): void
+    {
+        $this->assertSame(Config::DEFAULT_ALLOWED_IPS, $this->createConfig(['allowed_ips' => 5])->getAllowedIps());
+        $this->assertSame(Config::DEFAULT_ALLOWED_IPS, $this->createConfig(['allowed_ips' => false])->getAllowedIps());
+    }
+
+    public function testGetAllowedIpsCastsNonStringValues(): void
+    {
+        $config = $this->createConfig(['allowed_ips' => [127, ' 10.0.0.1 ', null]]);
+        $this->assertSame(['127', '10.0.0.1'], $config->getAllowedIps());
     }
 
     public function testGetAllowedIpsDefaultsToLocalAndPrivateRanges(): void

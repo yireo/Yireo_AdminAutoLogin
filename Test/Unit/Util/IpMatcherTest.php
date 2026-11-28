@@ -45,6 +45,16 @@ class IpMatcherTest extends TestCase
             'invalid prefix' => ['127.0.0.1', ['127.0.0.0/abc'], false],
             'too large prefix' => ['127.0.0.1', ['127.0.0.0/33'], false],
             'empty ranges' => ['127.0.0.1', [], false],
+            'IPv4-mapped IPv6 does not match IPv4 range' => ['::ffff:127.0.0.1', ['127.0.0.0/8'], false],
+            'full IPv4 prefix match' => ['203.0.113.5', ['203.0.113.5/32'], true],
+            'full IPv4 prefix mismatch' => ['203.0.113.6', ['203.0.113.5/32'], false],
+            'full IPv6 prefix match' => ['::1', ['::1/128'], true],
+            'zero prefix matches all IPv6' => ['2001:db8::1', ['::/0'], true],
+            'empty prefix' => ['127.0.0.1', ['127.0.0.1/'], false],
+            'negative prefix' => ['127.0.0.1', ['127.0.0.0/-1'], false],
+            'prefix with plus sign' => ['127.0.0.1', ['127.0.0.0/+8'], false],
+            'invalid range before valid range' => ['127.0.0.1', ['garbage', '127.0.0.1'], true],
+            'range with whitespace' => ['127.0.0.1', [' 127.0.0.1 '], false],
         ];
     }
 }
