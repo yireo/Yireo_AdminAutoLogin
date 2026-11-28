@@ -4,10 +4,8 @@ namespace Yireo\AdminAutoLogin\Test\Integration;
 
 use Magento\Backend\App\AbstractAction;
 use Magento\Backend\Model\Auth\Session as AuthSession;
-use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\State;
-use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Magento\Framework\Interception\DefinitionInterface;
 use Magento\Framework\Interception\PluginListInterface;
 use Magento\Security\Model\AdminSessionsManager;
@@ -20,13 +18,15 @@ use Magento\User\Model\ResourceModel\User as UserResource;
 use Magento\User\Model\User;
 use Magento\User\Test\Fixture\User as UserFixture;
 use PHPUnit\Framework\TestCase;
-use Yireo\AdminAutoLogin\Config\Config;
 use Yireo\AdminAutoLogin\Plugin\AutoLoginBeforeDispatch;
+use Yireo\AdminAutoLogin\Test\Integration\Traits\CreatesAutoLoginPlugin;
 
 #[AppArea('adminhtml')]
 #[DbIsolation(true)]
 class AutoLoginBeforeDispatchTest extends TestCase
 {
+    use CreatesAutoLoginPlugin;
+
     private AuthSession $authSession;
 
     protected function setUp(): void
@@ -147,14 +147,75 @@ class AutoLoginBeforeDispatchTest extends TestCase
         $this->assertNotLoggedIn();
     }
 
+    #[DataFixture(UserFixture::class, as: 'user')]
+    public function testLoginWithCommaSeparatedAllowedIps(): void
+    {
+        $user = $this->getFixtureUser();
+        $this->dispatch($this->createPlugin($user->getUserName(), allowedIps: '10.0.0.1, 127.0.0.1'));
+        $this->assertLoggedInAs($user);
+    }
+
+    #[DataFixture(UserFixture::class, as: 'user')]
+    public function testNoLoginWithEmptyAllowedIps(): void
+    {
+        $user = $this->getFixtureUser();
+        $this->dispatch($this->createPlugin($user->getUserName(), allowedIps: []));
+        $this->assertNotLoggedIn();
+    }
+
+    #[DataFixture(UserFixture::class, as: 'user')]
+    public function testLoginFromIpv6LoopbackWithDefaultAllowedIps(): void
+    {
+        $user = $this->getFixtureUser();
+        $this->dispatch($this->createPlugin($user->getUserName(), ip: '::1'));
+        $this->assertLoggedInAs($user);
+    }
+
+    #[DataFixture(UserFixture::class, as: 'user')]
+    public function testLoginWithUntrimmedUsername(): void
+    {
+        $user = $this->getFixtureUser();
+        $this->dispatch($this->createPlugin(' ' . $user->getUserName() . "\n"));
+        $this->assertLoggedInAs($user);
+    }
+
+    #[DataFixture(UserFixture::class, as: 'user')]
+    public function testLoginForUserWithExpiredLock(): void
+    {
+        $user = $this->getFixtureUser();
+        Bootstrap::getObjectManager()->get(UserResource::class)->lock([(int)$user->getId()], 0, -86400);
+
+        $this->dispatch($this->createPlugin($user->getUserName()));
+        $this->assertLoggedInAs($user);
+    }
+
+    #[DataFixture(UserFixture::class, as: 'user')]
+    #[DataFixture(UserFixture::class, as: 'other_user')]
+    public function testLoggedInUserIsNotReplaced(): void
+    {
+        $user = $this->getFixtureUser();
+        $this->dispatch($this->createPlugin($user->getUserName()));
+        $this->assertLoggedInAs($user);
+
+        $otherUser = $this->getFixtureUser('other_user');
+        $this->dispatch($this->createPlugin($otherUser->getUserName()));
+        $this->assertLoggedInAs($user);
+    }
+
+    private function assertLoggedInAs(User $user): void
+    {
+        $this->assertTrue((bool)$this->authSession->isLoggedIn());
+        $this->assertSame((int)$user->getId(), (int)$this->authSession->getUser()->getId());
+    }
+
     private function assertNotLoggedIn(): void
     {
         $this->assertFalse((bool)$this->authSession->isLoggedIn());
     }
 
-    private function getFixtureUser(): User
+    private function getFixtureUser(string $name = 'user'): User
     {
-        $user = DataFixtureStorageManager::getStorage()->get('user');
+        $user = DataFixtureStorageManager::getStorage()->get($name);
         $this->assertInstanceOf(User::class, $user);
         return $user;
     }
@@ -170,38 +231,5 @@ class AutoLoginBeforeDispatchTest extends TestCase
         $request->setActionName($actionName);
 
         $plugin->beforeDispatch($this->createMock(AbstractAction::class), $request);
-    }
-
-    private function createPlugin(
-        string $username,
-        mixed $enabled = true,
-        string $mode = State::MODE_DEVELOPER,
-        string $ip = '127.0.0.1',
-        ?array $allowedIps = null
-    ): AutoLoginBeforeDispatch {
-        $objectManager = Bootstrap::getObjectManager();
-
-        $deploymentConfig = $this->createMock(DeploymentConfig::class);
-        $values = [
-            'yireo_admin_autologin/enabled' => $enabled,
-            'yireo_admin_autologin/username' => $username,
-            'yireo_admin_autologin/allowed_ips' => $allowedIps,
-        ];
-        $deploymentConfig->method('get')->willReturnCallback(
-            fn ($key = null, $defaultValue = null) => $values[$key] ?? $defaultValue
-        );
-
-        $config = $objectManager->create(Config::class, [
-            'deploymentConfig' => $deploymentConfig,
-            'appState' => $objectManager->create(State::class, ['mode' => $mode]),
-        ]);
-
-        $remoteAddress = $this->createMock(RemoteAddress::class);
-        $remoteAddress->method('getRemoteAddress')->willReturn($ip);
-
-        return $objectManager->create(AutoLoginBeforeDispatch::class, [
-            'config' => $config,
-            'remoteAddress' => $remoteAddress,
-        ]);
     }
 }
