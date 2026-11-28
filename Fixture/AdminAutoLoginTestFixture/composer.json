@@ -1,0 +1,18 @@
+{
+    "name": "yireo/magento2-admin-auto-login-test-fixture",
+    "version": "1.0.0",
+    "description": "Test fixture for Yireo_AdminAutoLogin: Changes the auto-login settings in app/etc/env.php and the state of the test admin user for the Playwright tests. Do not install in production.",
+    "type": "magento2-module",
+    "require": {
+        "yireo/magento2-admin-auto-login": "*"
+    },
+    "license": "OSL-3.0",
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "Yireo\\AdminAutoLoginTestFixture\\": ""
+        }
+    }
+}
