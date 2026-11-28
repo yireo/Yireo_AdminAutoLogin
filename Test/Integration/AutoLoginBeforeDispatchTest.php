@@ -103,10 +103,30 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testNoLoginFromDisallowedIp(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName(), ip: '8.8.8.8'));
+        $this->dispatch($this->createPlugin($user->getUserName()), server: ['REMOTE_ADDR' => '8.8.8.8']);
         $this->assertNotLoggedIn();
 
-        $this->dispatch($this->createPlugin($user->getUserName(), ip: '127.0.0.1', allowedIps: ['10.0.0.1']));
+        $this->dispatch($this->createPlugin($user->getUserName(), allowedIps: ['10.0.0.1']));
+        $this->assertNotLoggedIn();
+    }
+
+    #[DataFixture(UserFixture::class, as: 'user')]
+    public function testNoLoginWithSpoofedProxyHeaders(): void
+    {
+        $user = $this->getFixtureUser();
+        $this->dispatch($this->createPlugin($user->getUserName()), server: [
+            'REMOTE_ADDR' => '8.8.8.8',
+            'HTTP_X_FORWARDED_FOR' => '127.0.0.1',
+            'HTTP_X_REAL_IP' => '127.0.0.1',
+        ]);
+        $this->assertNotLoggedIn();
+    }
+
+    #[DataFixture(UserFixture::class, as: 'user')]
+    public function testNoLoginWithoutRemoteAddress(): void
+    {
+        $user = $this->getFixtureUser();
+        $this->dispatch($this->createPlugin($user->getUserName()), server: []);
         $this->assertNotLoggedIn();
     }
 
@@ -167,7 +187,7 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testLoginFromIpv6LoopbackWithDefaultAllowedIps(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName(), ip: '::1'));
+        $this->dispatch($this->createPlugin($user->getUserName()), server: ['REMOTE_ADDR' => '::1']);
         $this->assertLoggedInAs($user);
     }
 
@@ -223,9 +243,11 @@ class AutoLoginBeforeDispatchTest extends TestCase
     private function dispatch(
         AutoLoginBeforeDispatch $plugin,
         string $controllerName = 'dashboard',
-        string $actionName = 'index'
+        string $actionName = 'index',
+        array $server = ['REMOTE_ADDR' => '127.0.0.1']
     ): void {
         $request = Bootstrap::getObjectManager()->create(HttpRequest::class);
+        $request->getServer()->fromArray($server);
         $request->setRouteName('adminhtml');
         $request->setControllerName($controllerName);
         $request->setActionName($actionName);

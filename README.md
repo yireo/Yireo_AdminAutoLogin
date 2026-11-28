@@ -42,7 +42,8 @@ The auto-login only happens when all of the following conditions are met:
 - `enabled` is set to the boolean `true` in `app/etc/env.php`;
 - The client IP matches one of the `allowed_ips` (single IPs or CIDR ranges, as array or comma-separated string).
   When `allowed_ips` is not set, `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fc00::/7`
-  are allowed. An empty array blocks all IPs;
+  are allowed. An empty array blocks all IPs. The client IP is always the `REMOTE_ADDR` of the request: proxy headers
+  like `X-Forwarded-For` are ignored, because any client can send them;
 - The configured admin user exists, is active and is not locked.
 
 The login follows the regular Magento login flow: the session ID is regenerated, the admin session is registered by

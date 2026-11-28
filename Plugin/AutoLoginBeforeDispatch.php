@@ -6,7 +6,6 @@ use Magento\Backend\App\AbstractAction;
 use Magento\Backend\Model\Auth\Session as AuthSession;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\RequestInterface;
-use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use Yireo\AdminAutoLogin\Config\Config;
 use Yireo\AdminAutoLogin\Model\AutoLogin;
 use Yireo\AdminAutoLogin\Util\IpMatcher;
@@ -16,7 +15,6 @@ class AutoLoginBeforeDispatch
     public function __construct(
         private readonly Config $config,
         private readonly IpMatcher $ipMatcher,
-        private readonly RemoteAddress $remoteAddress,
         private readonly AuthSession $authSession,
         private readonly AutoLogin $autoLogin
     ) {
@@ -45,7 +43,7 @@ class AutoLoginBeforeDispatch
             return null;
         }
 
-        $ip = (string)$this->remoteAddress->getRemoteAddress();
+        $ip = (string)$request->getServer('REMOTE_ADDR', '');
         if (!$this->ipMatcher->matches($ip, $this->config->getAllowedIps())) {
             return null;
         }
