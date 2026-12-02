@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2 December 2026
+### Fixed
+- Security: the IP allowlist could be bypassed by sending an `X-Forwarded-For` header (e.g. `X-Forwarded-For: 127.0.0.1`) when Magento/Mage-OS configures alternative remote-address headers; the client IP is now always taken from `REMOTE_ADDR`
+
 ## [2.0.0] - 25 November 2026
 ### Added
 - README now documents the `app/etc/env.php` configuration and installing the module as a dev-only dependency (`composer require --dev`)
