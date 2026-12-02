@@ -1,0 +1,46 @@
+schema_version: "1.6.0"
+id: YIREO-ADMIN-AUTO-LOGIN-2026-002
+published: "2026-12-02T00:00:00Z"
+modified: "2026-12-02T00:00:00Z"
+aliases:
+  - GHSA-p7g4-r353-3hrr
+summary: IP allowlist bypass via X-Forwarded-For header allows unauthenticated Admin Panel access
+details: >
+  In versions 1.0.2 and 2.0.0 the client IP that is matched against the auto-login IP allowlist was determined
+  with Magento's RemoteAddress class. When alternative remote-address headers are configured (Mage-OS does so
+  by default in app/etc/di.xml, without a list of trusted proxies), RemoteAddress returns the value of the
+  X-Forwarded-For header sent by the client. Any client able to reach the Admin Panel could therefore bypass the
+  IP allowlist by sending a header like "X-Forwarded-For: 127.0.0.1" and was then logged in automatically as the
+  configured admin user. Exploitation requires the module to be installed and enabled, and Magento to run in
+  developer mode on a reachable host. Versions 1.0.3 and 2.0.1 always take the client IP from REMOTE_ADDR of the
+  request and ignore proxy headers. Users should upgrade and install the module as a development dependency only.
+severity:
+  - type: CVSS_V3
+    score: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+affected:
+  - package:
+      ecosystem: Packagist
+      name: yireo/magento2-admin-auto-login
+    ranges:
+      - type: ECOSYSTEM
+        events:
+          - introduced: "1.0.2"
+          - fixed: "1.0.3"
+      - type: ECOSYSTEM
+        events:
+          - introduced: "2.0.0"
+          - fixed: "2.0.1"
+references:
+  - type: PACKAGE
+    url: https://github.com/yireo/Yireo_AdminAutoLogin
+  - type: ADVISORY
+    url: https://github.com/yireo/Yireo_AdminAutoLogin/security/advisories/GHSA-p7g4-r353-3hrr
+  - type: FIX
+    url: https://github.com/yireo/Yireo_AdminAutoLogin/commit/ee648fe68c22732c80c0164532093e45666db61d
+  - type: FIX
+    url: https://github.com/yireo/Yireo_AdminAutoLogin/releases/tag/1.0.3
+  - type: FIX
+    url: https://github.com/yireo/Yireo_AdminAutoLogin/releases/tag/2.0.1
+database_specific:
+  cwe_ids:
+    - CWE-348
