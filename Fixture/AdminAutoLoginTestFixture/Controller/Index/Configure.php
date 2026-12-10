@@ -20,6 +20,7 @@ use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\Filesystem;
 use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\Serialize\Serializer\Json as JsonSerializer;
+use Magento\Store\Model\ScopeInterface;
 use Magento\User\Model\ResourceModel\User as UserResource;
 use RuntimeException;
 use Throwable;
@@ -49,7 +50,7 @@ class Configure implements HttpPostActionInterface, CsrfAwareActionInterface
     public function execute(): Json
     {
         $result = $this->jsonFactory->create();
-        $token = (string)$this->scopeConfig->getValue(self::TOKEN_PATH);
+        $token = (string)$this->scopeConfig->getValue(self::TOKEN_PATH, ScopeInterface::SCOPE_STORE);
         if ($token === '' || !hash_equals($token, (string)$this->request->getParam('token'))) {
             return $result->setHttpResponseCode(403)->setData(['error' => 'Invalid token']);
         }
