@@ -4,6 +4,7 @@
     "sequence": [
         "Magento_Backend",
         "Magento_Security",
+        "Magento_Store",
         "Magento_User"
     ],
     "phpcs_severity": "6",
