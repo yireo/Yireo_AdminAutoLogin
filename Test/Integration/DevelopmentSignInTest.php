@@ -2,12 +2,10 @@
 
 namespace Yireo\AdminAutoLogin\Test\Integration;
 
-use Magento\Backend\App\AbstractAction;
 use Magento\Backend\Model\Auth\Session as AuthSession;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\State;
-use Magento\Framework\Interception\DefinitionInterface;
-use Magento\Framework\Interception\PluginListInterface;
+use Magento\Framework\Data\Form\FormKey;
 use Magento\Security\Model\AdminSessionsManager;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\DataFixture;
@@ -18,14 +16,15 @@ use Magento\User\Model\ResourceModel\User as UserResource;
 use Magento\User\Model\User;
 use Magento\User\Test\Fixture\User as UserFixture;
 use PHPUnit\Framework\TestCase;
-use Yireo\AdminAutoLogin\Plugin\AutoLoginBeforeDispatch;
-use Yireo\AdminAutoLogin\Test\Integration\Traits\CreatesAutoLoginPlugin;
+use Yireo\AdminAutoLogin\Config\Config;
+use Yireo\AdminAutoLogin\Controller\Adminhtml\Auth\Login;
+use Yireo\AdminAutoLogin\Test\Integration\Traits\CreatesAutoLoginConfig;
 
 #[AppArea('adminhtml')]
 #[DbIsolation(true)]
-class AutoLoginBeforeDispatchTest extends TestCase
+class DevelopmentSignInTest extends TestCase
 {
-    use CreatesAutoLoginPlugin;
+    use CreatesAutoLoginConfig;
 
     private AuthSession $authSession;
 
@@ -40,35 +39,11 @@ class AutoLoginBeforeDispatchTest extends TestCase
         $this->authSession->setUser(null);
     }
 
-    public function testPluginRunsBeforeCoreAuthentication(): void
-    {
-        $pluginList = Bootstrap::getObjectManager()->get(PluginListInterface::class);
-        $order = [];
-        $code = '__self';
-        do {
-            $next = (array)$pluginList->getNext(AbstractAction::class, 'dispatch', $code);
-            foreach ((array)($next[DefinitionInterface::LISTENER_BEFORE] ?? []) as $name) {
-                $order[] = $name;
-            }
-
-            $code = $next[DefinitionInterface::LISTENER_AROUND] ?? null;
-            if ($code) {
-                $order[] = $code;
-            }
-        } while ($code);
-
-        $ownPosition = array_search('Yireo_AdminAutoLogin::autoLogin', $order, true);
-        $corePosition = array_search('adminAuthentication', $order, true);
-        $this->assertIsInt($ownPosition);
-        $this->assertIsInt($corePosition);
-        $this->assertLessThan($corePosition, $ownPosition);
-    }
-
     #[DataFixture(UserFixture::class, as: 'user')]
     public function testValidUserIsLoggedIn(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName()));
+        $this->submit($this->createConfig($user->getUserName()));
 
         $this->assertTrue((bool)$this->authSession->isLoggedIn());
         $this->assertSame((int)$user->getId(), (int)$this->authSession->getUser()->getId());
@@ -81,10 +56,10 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testNoLoginOutsideDeveloperMode(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName(), mode: State::MODE_PRODUCTION));
+        $this->submit($this->createConfig($user->getUserName(), mode: State::MODE_PRODUCTION));
         $this->assertNotLoggedIn();
 
-        $this->dispatch($this->createPlugin($user->getUserName(), mode: State::MODE_DEFAULT));
+        $this->submit($this->createConfig($user->getUserName(), mode: State::MODE_DEFAULT));
         $this->assertNotLoggedIn();
     }
 
@@ -92,10 +67,10 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testNoLoginWithoutExplicitEnvFlag(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName(), enabled: null));
+        $this->submit($this->createConfig($user->getUserName(), enabled: null));
         $this->assertNotLoggedIn();
 
-        $this->dispatch($this->createPlugin($user->getUserName(), enabled: '1'));
+        $this->submit($this->createConfig($user->getUserName(), enabled: '1'));
         $this->assertNotLoggedIn();
     }
 
@@ -103,10 +78,10 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testNoLoginFromDisallowedIp(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName()), server: ['REMOTE_ADDR' => '8.8.8.8']);
+        $this->submit($this->createConfig($user->getUserName()), server: ['REMOTE_ADDR' => '8.8.8.8']);
         $this->assertNotLoggedIn();
 
-        $this->dispatch($this->createPlugin($user->getUserName(), allowedIps: ['10.0.0.1']));
+        $this->submit($this->createConfig($user->getUserName(), allowedIps: ['10.0.0.1']));
         $this->assertNotLoggedIn();
     }
 
@@ -114,7 +89,7 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testNoLoginWithSpoofedProxyHeaders(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName()), server: [
+        $this->submit($this->createConfig($user->getUserName()), server: [
             'REMOTE_ADDR' => '8.8.8.8',
             'HTTP_X_FORWARDED_FOR' => '127.0.0.1',
             'HTTP_X_REAL_IP' => '127.0.0.1',
@@ -126,34 +101,34 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testNoLoginWithoutRemoteAddress(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName()), server: []);
+        $this->submit($this->createConfig($user->getUserName()), server: []);
         $this->assertNotLoggedIn();
     }
 
     #[DataFixture(UserFixture::class, as: 'user')]
-    public function testNoLoginOnAuthController(): void
+    public function testNoLoginWithoutValidFormKey(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName()), 'auth', 'logout');
+        $this->submit($this->createConfig($user->getUserName()), validFormKey: false);
         $this->assertNotLoggedIn();
     }
 
     public function testNoLoginForUnknownUser(): void
     {
-        $this->dispatch($this->createPlugin('unknown-user-' . uniqid()));
+        $this->submit($this->createConfig('unknown-user-' . uniqid()));
         $this->assertNotLoggedIn();
     }
 
     public function testNoLoginForEmptyUsername(): void
     {
-        $this->dispatch($this->createPlugin(''));
+        $this->submit($this->createConfig(''));
         $this->assertNotLoggedIn();
     }
 
     #[DataFixture(UserFixture::class, ['is_active' => 0], 'user')]
     public function testNoLoginForInactiveUser(): void
     {
-        $this->dispatch($this->createPlugin($this->getFixtureUser()->getUserName()));
+        $this->submit($this->createConfig($this->getFixtureUser()->getUserName()));
         $this->assertNotLoggedIn();
     }
 
@@ -163,7 +138,7 @@ class AutoLoginBeforeDispatchTest extends TestCase
         $user = $this->getFixtureUser();
         Bootstrap::getObjectManager()->get(UserResource::class)->lock([(int)$user->getId()], 0, 3600);
 
-        $this->dispatch($this->createPlugin($user->getUserName()));
+        $this->submit($this->createConfig($user->getUserName()));
         $this->assertNotLoggedIn();
     }
 
@@ -171,7 +146,7 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testLoginWithCommaSeparatedAllowedIps(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName(), allowedIps: '10.0.0.1, 127.0.0.1'));
+        $this->submit($this->createConfig($user->getUserName(), allowedIps: '10.0.0.1, 127.0.0.1'));
         $this->assertLoggedInAs($user);
     }
 
@@ -179,7 +154,7 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testNoLoginWithEmptyAllowedIps(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName(), allowedIps: []));
+        $this->submit($this->createConfig($user->getUserName(), allowedIps: []));
         $this->assertNotLoggedIn();
     }
 
@@ -187,7 +162,7 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testLoginFromIpv6LoopbackWithDefaultAllowedIps(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName()), server: ['REMOTE_ADDR' => '::1']);
+        $this->submit($this->createConfig($user->getUserName()), server: ['REMOTE_ADDR' => '::1']);
         $this->assertLoggedInAs($user);
     }
 
@@ -195,7 +170,7 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testLoginWithUntrimmedUsername(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin(' ' . $user->getUserName() . "\n"));
+        $this->submit($this->createConfig(' ' . $user->getUserName() . "\n"));
         $this->assertLoggedInAs($user);
     }
 
@@ -205,7 +180,7 @@ class AutoLoginBeforeDispatchTest extends TestCase
         $user = $this->getFixtureUser();
         Bootstrap::getObjectManager()->get(UserResource::class)->lock([(int)$user->getId()], 0, -86400);
 
-        $this->dispatch($this->createPlugin($user->getUserName()));
+        $this->submit($this->createConfig($user->getUserName()));
         $this->assertLoggedInAs($user);
     }
 
@@ -214,11 +189,11 @@ class AutoLoginBeforeDispatchTest extends TestCase
     public function testLoggedInUserIsNotReplaced(): void
     {
         $user = $this->getFixtureUser();
-        $this->dispatch($this->createPlugin($user->getUserName()));
+        $this->submit($this->createConfig($user->getUserName()));
         $this->assertLoggedInAs($user);
 
         $otherUser = $this->getFixtureUser('other_user');
-        $this->dispatch($this->createPlugin($otherUser->getUserName()));
+        $this->submit($this->createConfig($otherUser->getUserName()));
         $this->assertLoggedInAs($user);
     }
 
@@ -240,18 +215,17 @@ class AutoLoginBeforeDispatchTest extends TestCase
         return $user;
     }
 
-    private function dispatch(
-        AutoLoginBeforeDispatch $plugin,
-        string $controllerName = 'dashboard',
-        string $actionName = 'index',
-        array $server = ['REMOTE_ADDR' => '127.0.0.1']
+    private function submit(
+        Config $config,
+        array $server = ['REMOTE_ADDR' => '127.0.0.1'],
+        bool $validFormKey = true
     ): void {
-        $request = Bootstrap::getObjectManager()->create(HttpRequest::class);
+        $objectManager = Bootstrap::getObjectManager();
+        $request = $objectManager->create(HttpRequest::class);
         $request->getServer()->fromArray($server);
-        $request->setRouteName('adminhtml');
-        $request->setControllerName($controllerName);
-        $request->setActionName($actionName);
+        $request->setMethod('POST');
+        $request->setPostValue('form_key', $validFormKey ? $objectManager->get(FormKey::class)->getFormKey() : 'invalid');
 
-        $plugin->beforeDispatch($this->createMock(AbstractAction::class), $request);
+        $objectManager->create(Login::class, ['request' => $request, 'config' => $config])->execute();
     }
 }

@@ -12,11 +12,11 @@
 <!-- badges.specs.end -->
 
 
-**Automatically login a specified user without any JavaScript trick or weird redirect, but simply by spoofing the login mechanism**
+**Sign in as a configured Magento admin user from the admin login page in local development.**
 
 > [!WARNING]
-> This module logs anybody who can reach the Magento Admin Panel in as the configured admin user. It is meant for local
-> development only. Never install it on a production or publicly reachable environment.
+> Anyone on an allowed network can use the development sign-in form as the configured admin user.
+> Never install this module on a production or publicly reachable environment.
 
 ## Installation
 Install this module as a development dependency only:
@@ -37,7 +37,8 @@ Add the following to your `app/etc/env.php`:
 ],
 ```
 
-The auto-login only happens when all of the following conditions are met:
+Open the Magento admin login page and select **Sign in as development user**. Sign-in requires a valid form key and
+only works when all of the following conditions are met:
 - Magento runs in developer mode (`bin/magento deploy:mode:set developer`);
 - `enabled` is set to the boolean `true` in `app/etc/env.php`;
 - The client IP matches one of the `allowed_ips` (single IPs or CIDR ranges, as array or comma-separated string).
@@ -52,8 +53,8 @@ warning in `var/log/system.log`.
 
 Notes:
 - Two-Factor Authentication (`Magento_TwoFactorAuth`) still applies, when enabled;
-- The login and logout pages are skipped. After logging out, the next Admin Panel page logs you in again;
-- When secret keys in URLs are enabled, the first page after auto-login redirects to the Admin startup page.
+- Opening an admin URL or logging out no longer signs you in. Browser automation must click the development sign-in button;
+- Successful development sign-in redirects to the Admin startup page, subject to Magento's normal two-factor checks.
 
 ## Upgrading from 1.0
 The setting `system/admin/autologin_username` in the database (`core_config_data`) is no longer used, because a

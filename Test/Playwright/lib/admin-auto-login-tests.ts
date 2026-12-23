@@ -18,14 +18,21 @@ import {
 } from './admin-auto-login';
 
 const DISALLOWED_IP = '192.0.2.10';
+const developmentSignIn = '#yireo-development-sign-in button';
 
-async function expectAutoLogin(page: Page, state: FixtureState) {
+async function submitDevelopmentSignIn(page: Page) {
+    await page.locator(developmentSignIn).click();
+}
+
+async function expectDevelopmentSignIn(page: Page, state: FixtureState) {
+    await expectLoginForm(page);
     if (state.mode === 'developer') {
+        await submitDevelopmentSignIn(page);
         await expectLoggedIn(page, state);
         return;
     }
 
-    await expectLoginForm(page);
+    await expect(page.locator(developmentSignIn)).toHaveCount(0);
 }
 
 /**
@@ -50,33 +57,33 @@ export function defineAdminAutoLoginTests(theme: string) {
         }
     });
 
-    test('logs in the configured admin user automatically in developer mode only', async function ({page}) {
+    test('signs in the configured admin only after confirmation and only in developer mode', async function ({page}) {
         state = await configureAutoLogin(page, enabledSettings());
         await openAdmin(page, state);
-        await expectAutoLogin(page, state);
+        await expectDevelopmentSignIn(page, state);
     });
 
-    test('logs in when opening a deep link without a session', async function ({page}) {
+    test('requires confirmation when opening a deep link without a session', async function ({page}) {
         test.skip(state.mode !== 'developer', 'Auto-login only happens in developer mode');
 
         state = await configureAutoLogin(page, enabledSettings());
         await openAdmin(page, state, 'catalog/product/');
-        await expectLoggedIn(page, state);
+        await expectDevelopmentSignIn(page, state);
         expect(new URL(page.url()).pathname).toContain('/' + state.admin_path + '/');
     });
 
-    test('logs in again after signing out', async function ({page}) {
+    test('stays signed out until development sign-in is confirmed again', async function ({page}) {
         test.skip(state.mode !== 'developer', 'Auto-login only happens in developer mode');
         test.skip(state.two_factor_auth, 'Two-Factor Authentication blocks the Admin Panel');
 
         state = await configureAutoLogin(page, enabledSettings());
         await openAdmin(page, state);
-        await expectLoggedIn(page, state);
+        await expectDevelopmentSignIn(page, state);
 
         const signOutUrl = await page.locator('a.account-signout').getAttribute('href');
         expect(signOutUrl, 'Sign out link').toBeTruthy();
         await page.goto(signOutUrl!);
-        await expectLoggedIn(page, state);
+        await expectDevelopmentSignIn(page, state);
     });
 
     test('does not log in on the login page itself', async function ({page}) {
@@ -90,13 +97,14 @@ export function defineAdminAutoLoginTests(theme: string) {
             state = await configureAutoLogin(page, {username: ADMIN_USER.username, ...(enabled === undefined ? {} : {enabled})});
             await openAdmin(page, state);
             await expectLoginForm(page);
+            await expect(page.locator(developmentSignIn)).toHaveCount(0);
         });
     }
 
     test('logs in when the client IP is allowed explicitly', async function ({page}) {
         state = await configureAutoLogin(page, enabledSettings({allowed_ips: [state.remote_address]}));
         await openAdmin(page, state);
-        await expectAutoLogin(page, state);
+        await expectDevelopmentSignIn(page, state);
     });
 
     test('does not log in from a disallowed IP, even with a spoofed X-Forwarded-For header', async function ({page}) {
@@ -107,30 +115,45 @@ export function defineAdminAutoLoginTests(theme: string) {
         await page.context().clearCookies();
         await page.setExtraHTTPHeaders({'X-Forwarded-For': DISALLOWED_IP, 'X-Real-IP': DISALLOWED_IP});
         await openAdmin(page, state);
+        if (state.mode === 'developer') {
+            await submitDevelopmentSignIn(page);
+        }
         await expectLoginForm(page);
     });
 
     test('does not log in when the allowed IPs are empty', async function ({page}) {
         state = await configureAutoLogin(page, enabledSettings({allowed_ips: []}));
         await openAdmin(page, state);
+        if (state.mode === 'developer') {
+            await submitDevelopmentSignIn(page);
+        }
         await expectLoginForm(page);
     });
 
     test('does not log in an unknown user', async function ({page}) {
         state = await configureAutoLogin(page, enabledSettings({username: 'adminautologin_unknown'}));
         await openAdmin(page, state);
+        if (state.mode === 'developer') {
+            await submitDevelopmentSignIn(page);
+        }
         await expectLoginForm(page);
     });
 
     test('does not log in an inactive user', async function ({page}) {
         state = await configureAutoLogin(page, enabledSettings(), {is_active: false});
         await openAdmin(page, state);
+        if (state.mode === 'developer') {
+            await submitDevelopmentSignIn(page);
+        }
         await expectLoginForm(page);
     });
 
     test('does not log in a locked user', async function ({page}) {
         state = await configureAutoLogin(page, enabledSettings(), {locked: true});
         await openAdmin(page, state);
+        if (state.mode === 'developer') {
+            await submitDevelopmentSignIn(page);
+        }
         await expectLoginForm(page);
     });
 

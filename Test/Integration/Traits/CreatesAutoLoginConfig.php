@@ -6,16 +6,15 @@ use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\App\State;
 use Magento\TestFramework\Helper\Bootstrap;
 use Yireo\AdminAutoLogin\Config\Config;
-use Yireo\AdminAutoLogin\Plugin\AutoLoginBeforeDispatch;
 
-trait CreatesAutoLoginPlugin
+trait CreatesAutoLoginConfig
 {
-    private function createPlugin(
+    private function createConfig(
         string $username,
         mixed $enabled = true,
         string $mode = State::MODE_DEVELOPER,
         mixed $allowedIps = null
-    ): AutoLoginBeforeDispatch {
+    ): Config {
         $objectManager = Bootstrap::getObjectManager();
 
         $deploymentConfig = $this->createMock(DeploymentConfig::class);
@@ -28,11 +27,9 @@ trait CreatesAutoLoginPlugin
             fn ($key = null, $defaultValue = null) => $values[$key] ?? $defaultValue
         );
 
-        $config = $objectManager->create(Config::class, [
+        return $objectManager->create(Config::class, [
             'deploymentConfig' => $deploymentConfig,
             'appState' => $objectManager->create(State::class, ['mode' => $mode]),
         ]);
-
-        return $objectManager->create(AutoLoginBeforeDispatch::class, ['config' => $config]);
     }
 }

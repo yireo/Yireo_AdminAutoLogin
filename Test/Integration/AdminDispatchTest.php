@@ -5,21 +5,22 @@ namespace Yireo\AdminAutoLogin\Test\Integration;
 use Magento\Backend\Model\Auth\Session as AuthSession;
 use Magento\Backend\Model\UrlInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
-use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\TestFramework\Bootstrap as TestFrameworkBootstrap;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\AppIsolation;
 use Magento\TestFramework\Fixture\DbIsolation;
 use Magento\TestFramework\TestCase\AbstractController;
-use Yireo\AdminAutoLogin\Plugin\AutoLoginBeforeDispatch;
-use Yireo\AdminAutoLogin\Test\Integration\Traits\CreatesAutoLoginPlugin;
+use Yireo\AdminAutoLogin\Config\Config;
+use Yireo\AdminAutoLogin\Test\Integration\Traits\CreatesAutoLoginConfig;
 
 #[AppArea('adminhtml')]
 #[AppIsolation(true)]
 #[DbIsolation(true)]
 class AdminDispatchTest extends AbstractController
 {
-    use CreatesAutoLoginPlugin;
+    use CreatesAutoLoginConfig;
+
+    private const SIGN_IN_PATH = 'backend/yireo_adminautologin/auth/login';
 
     protected function setUp(): void
     {
@@ -36,44 +37,43 @@ class AdminDispatchTest extends AbstractController
         parent::tearDown();
     }
 
-    public function testAdminPageIsShownWithoutLoginForm(): void
+    public function testOpeningAdminShowsLoginFormWithoutSigningIn(): void
     {
-        $this->usePlugin($this->createPlugin(TestFrameworkBootstrap::ADMIN_NAME));
+        $this->enableDevelopmentSignIn();
         $this->dispatch('backend/admin/dashboard/index');
+
+        $this->assertFalse((bool)$this->getAuthSession()->isLoggedIn());
+        $this->assertSame('auth', $this->getHttpRequest()->getControllerName());
+        $this->assertSame('login', $this->getHttpRequest()->getActionName());
+    }
+
+    public function testSignInRouteDoesNotAcceptGet(): void
+    {
+        $this->enableDevelopmentSignIn();
+        $this->dispatch(self::SIGN_IN_PATH);
+
+        $this->assertFalse((bool)$this->getAuthSession()->isLoggedIn());
+    }
+
+    public function testSignInRouteRejectsInvalidFormKey(): void
+    {
+        $this->enableDevelopmentSignIn();
+        $this->getHttpRequest()->setMethod('POST');
+        $this->getHttpRequest()->setPostValue('form_key', 'invalid');
+        $this->dispatch(self::SIGN_IN_PATH);
+
+        $this->assertFalse((bool)$this->getAuthSession()->isLoggedIn());
+    }
+
+    public function testSignInRouteAcceptsValidPost(): void
+    {
+        $this->enableDevelopmentSignIn();
+        $this->getHttpRequest()->setMethod('POST');
+        $this->dispatch(self::SIGN_IN_PATH);
 
         $authSession = $this->getAuthSession();
         $this->assertTrue((bool)$authSession->isLoggedIn());
         $this->assertSame(TestFrameworkBootstrap::ADMIN_NAME, $authSession->getUser()->getUserName());
-        $this->assertDispatchedTo('dashboard', 'index');
-        $this->assertSame(200, $this->getHttpResponse()->getHttpResponseCode());
-    }
-
-    public function testLoginFormIsShownWhenDisabled(): void
-    {
-        $this->usePlugin($this->createPlugin(TestFrameworkBootstrap::ADMIN_NAME, enabled: false));
-        $this->dispatch('backend/admin/dashboard/index');
-
-        $this->assertFalse((bool)$this->getAuthSession()->isLoggedIn());
-        $this->assertDispatchedTo('auth', 'login');
-    }
-
-    public function testLoginFormIsShownForDisallowedIpWithSpoofedProxyHeader(): void
-    {
-        $this->getHttpRequest()->getServer()->set('REMOTE_ADDR', '8.8.8.8');
-        $this->getHttpRequest()->getServer()->set('HTTP_X_FORWARDED_FOR', '127.0.0.1');
-        $this->usePlugin($this->createPlugin(TestFrameworkBootstrap::ADMIN_NAME));
-        $this->dispatch('backend/admin/dashboard/index');
-
-        $this->assertFalse((bool)$this->getAuthSession()->isLoggedIn());
-        $this->assertDispatchedTo('auth', 'login');
-    }
-
-    private function assertDispatchedTo(string $controllerName, string $actionName): void
-    {
-        $request = $this->getHttpRequest();
-        $this->assertSame('adminhtml', $request->getRouteName());
-        $this->assertSame($controllerName, $request->getControllerName());
-        $this->assertSame($actionName, $request->getActionName());
     }
 
     private function getHttpRequest(): HttpRequest
@@ -86,19 +86,12 @@ class AdminDispatchTest extends AbstractController
         return $request;
     }
 
-    private function getHttpResponse(): HttpResponse
+    private function enableDevelopmentSignIn(): void
     {
-        $response = $this->getResponse();
-        if (!$response instanceof HttpResponse) {
-            $this->fail('Response is no HTTP response');
-        }
-
-        return $response;
-    }
-
-    private function usePlugin(AutoLoginBeforeDispatch $plugin): void
-    {
-        $this->_objectManager->addSharedInstance($plugin, AutoLoginBeforeDispatch::class);
+        $this->_objectManager->addSharedInstance(
+            $this->createConfig(TestFrameworkBootstrap::ADMIN_NAME),
+            Config::class
+        );
     }
 
     private function getAuthSession(): AuthSession

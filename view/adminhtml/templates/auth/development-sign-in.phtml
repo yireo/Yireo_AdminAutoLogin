@@ -1,0 +1,22 @@
+<?php declare(strict_types=1);
+
+use Magento\Backend\Block\Template;
+use Magento\Framework\Escaper;
+use Yireo\AdminAutoLogin\ViewModel\DevelopmentSignIn;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+/** @var DevelopmentSignIn $viewModel */
+$viewModel = $block->getData('view_model');
+?>
+<?php if ($viewModel->isEnabled()): ?>
+    <form method="post" id="yireo-development-sign-in"
+          action="<?= $escaper->escapeUrl($block->getUrl('yireo_adminautologin/auth/login')) ?>">
+        <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>
+        <div class="form-actions">
+            <button type="submit" class="action-secondary">
+                <?= $escaper->escapeHtml(__('Sign in as development user')) ?>
+            </button>
+        </div>
+    </form>
+<?php endif; ?>

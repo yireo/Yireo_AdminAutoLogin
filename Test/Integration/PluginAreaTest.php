@@ -14,9 +14,9 @@ class PluginAreaTest extends TestCase
     private const PLUGIN_NAME = 'Yireo_AdminAutoLogin::autoLogin';
 
     #[AppArea('adminhtml')]
-    public function testPluginIsActiveInAdminhtmlArea(): void
+    public function testAdminDispatchDoesNotRegisterAnAutomaticLoginPlugin(): void
     {
-        $this->assertContains(self::PLUGIN_NAME, $this->getDispatchPluginNames());
+        $this->assertNotContains(self::PLUGIN_NAME, $this->getDispatchPluginNames());
     }
 
     #[AppArea('frontend')]
