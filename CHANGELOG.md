@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 23 December 2026
+### Changed
+- BREAKING: Opening an admin URL no longer signs users in automatically. On the admin login page, select **Sign in as development user**; the form requires a valid Magento form key.
+- Declare `Magento_Store` as a dependency so the browser test fixture can read its authorization setting at store scope.
+
+### Fixed
+- Correct the existing IP allowlist security advisory to identify 1.0.2 as unpatched.
+
 ## [2.0.1] - 2 December 2026
 ### Fixed
 - Security: the IP allowlist could be bypassed by sending an `X-Forwarded-For` header (e.g. `X-Forwarded-For: 127.0.0.1`) when Magento/Mage-OS configures alternative remote-address headers; the client IP is now always taken from `REMOTE_ADDR`
