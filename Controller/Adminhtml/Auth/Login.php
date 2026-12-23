@@ -58,7 +58,7 @@ class Login implements HttpPostActionInterface
             return $result->setUrl($this->backendUrl->getUrl($this->backendUrl->getStartupPageUrl()));
         }
 
-        $this->messageManager->addErrorMessage(__('Development sign-in is unavailable.'));
+        $this->messageManager->addErrorMessage((string)__('Development sign-in is unavailable.'));
         return $result->setUrl($loginUrl);
     }
 }
